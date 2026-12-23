@@ -1,0 +1,93 @@
+package net.sourceforge.lept4j.util;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.JarURLConnection;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+
+import com.sun.jna.Platform;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+public class LoadLibsTest {
+
+    @Test
+    public void tempDirIsNotPredictable() {
+        assertNotEquals(new File(System.getProperty("java.io.tmpdir"), "lept4j"), new File(LoadLibs.LEPT4J_TEMP_DIR));
+    }
+
+    @Test
+    public void tempDirIsAccessibleByOwnerOnly() throws IOException {
+        assumeFalse(Platform.isWindows());
+        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(Path.of(LoadLibs.LEPT4J_TEMP_DIR))));
+    }
+
+    @Test
+    public void extractedFileMatchesResource() throws IOException {
+        File folder = LoadLibs.extractNativeResources("win32-x86-64");
+        String filename = "libleptonica1870.dll";
+        try (InputStream is = LoadLibs.class.getResourceAsStream("/win32-x86-64/" + filename)) {
+            assertArrayEquals(is.readAllBytes(), Files.readAllBytes(folder.toPath().resolve(filename)));
+        }
+    }
+
+    @Test
+    public void repeatedExtractionReusesFiles() throws IOException {
+        File first = LoadLibs.extractNativeResources("win32-x86-64");
+        Path file = first.toPath().resolve("libleptonica1870.dll");
+        FileTime marker = FileTime.fromMillis(1_000_000_000_000L);
+        Files.setLastModifiedTime(file, marker);
+
+        assertEquals(first, LoadLibs.extractNativeResources("win32-x86-64"));
+        assertEquals(marker, Files.getLastModifiedTime(file));
+    }
+
+    @Test
+    public void missingResourceIsNotExtracted() {
+        assertNull(LoadLibs.extractNativeResources("no-such-platform"));
+    }
+
+    @Test
+    public void jarEntriesAreExtracted(@TempDir Path dir) throws IOException {
+        Path target = dir.resolve("out").resolve("native");
+        LoadLibs.copyJarResourceToDirectory(openJar(dir, "native/sub/lib.so"), target.toFile());
+        assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(target.resolve("sub").resolve("lib.so")));
+    }
+
+    @Test
+    public void jarEntryCannotEscapeTargetFolder(@TempDir Path dir) throws IOException {
+        Path target = dir.resolve("out").resolve("native");
+        LoadLibs.copyJarResourceToDirectory(openJar(dir, "native/../../escaped.so"), target.toFile());
+        assertFalse(Files.exists(dir.resolve("escaped.so")));
+    }
+
+    private static JarURLConnection openJar(Path dir, String entryName) throws IOException {
+        Path jar = dir.resolve("test.jar");
+        try (OutputStream os = Files.newOutputStream(jar); JarOutputStream jos = new JarOutputStream(os)) {
+            jos.putNextEntry(new JarEntry("native/"));
+            jos.closeEntry();
+            jos.putNextEntry(new JarEntry(entryName));
+            jos.write(new byte[]{1, 2, 3});
+            jos.closeEntry();
+        }
+        JarURLConnection connection = (JarURLConnection) new URL("jar:" + jar.toUri() + "!/native/").openConnection();
+        connection.setUseCaches(false);
+        return connection;
+    }
+}
