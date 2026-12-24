@@ -16,6 +16,7 @@ import java.util.jar.JarOutputStream;
 
 import com.sun.jna.Platform;
 
+import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,6 +41,38 @@ public class LoadLibsTest {
     public void tempDirIsAccessibleByOwnerOnly() throws IOException {
         assumeFalse(Platform.isWindows());
         assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(Path.of(LoadLibs.LEPT4J_TEMP_DIR))));
+    }
+
+    @Test
+    public void currentUserDoesNotDependOnUserNameProperty() throws IOException {
+        String userName = System.setProperty("user.name", "no_such_user");
+        try {
+            assertEquals(Files.getOwner(Path.of(LoadLibs.LEPT4J_TEMP_DIR)), LoadLibs.getCurrentUser());
+        } finally {
+            System.setProperty("user.name", userName);
+        }
+    }
+
+    @Test
+    public void tempDirRemovedBySystemIsCreatedAgain() throws IOException {
+        assumeFalse(Platform.isWindows()); // loaded libraries cannot be deleted
+        FileUtils.deleteDirectory(new File(LoadLibs.LEPT4J_TEMP_DIR));
+        assertTrue(LoadLibs.extractNativeResources("com/sun/jna/win32-x86-64").exists());
+        tempDirIsAccessibleByOwnerOnly();
+    }
+
+    @Test
+    public void tempDirReplacedByAnotherUserIsNotUsed(@TempDir Path dir) throws IOException {
+        assumeFalse(Platform.isWindows());
+        Path tempDir = Path.of(LoadLibs.LEPT4J_TEMP_DIR);
+        Path original = Files.move(tempDir, dir.resolve("original"));
+        try {
+            Files.createSymbolicLink(tempDir, Files.createDirectory(dir.resolve("other")));
+            assertNull(LoadLibs.extractNativeResources("com/sun/jna/win32-x86-64"));
+        } finally {
+            Files.deleteIfExists(tempDir);
+            Files.move(original, tempDir);
+        }
     }
 
     @Test
