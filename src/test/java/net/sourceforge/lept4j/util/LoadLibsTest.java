@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 public class LoadLibsTest {
@@ -68,6 +69,13 @@ public class LoadLibsTest {
         Path target = dir.resolve("out").resolve("native");
         LoadLibs.copyJarResourceToDirectory(openJar(dir, "native/sub/lib.so"), target.toFile());
         assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(target.resolve("sub").resolve("lib.so")));
+    }
+
+    @Test
+    public void jarFileIsClosedAfterExtraction(@TempDir Path dir) throws IOException {
+        JarURLConnection connection = openJar(dir, "native/lib.so");
+        LoadLibs.copyJarResourceToDirectory(connection, dir.resolve("out").toFile());
+        assertThrows(IllegalStateException.class, () -> connection.getJarFile().entries());
     }
 
     @Test

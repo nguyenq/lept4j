@@ -137,6 +137,7 @@ public class LoadLibs {
              * Either load from resources from jar or project resource folder.
              */
             if (urlConnection instanceof JarURLConnection) {
+                urlConnection.setUseCaches(false); // Do not close a JarFile shared with other code
                 copyJarResourceToDirectory((JarURLConnection) urlConnection, targetTempDir);
             } else {
                 File resourceDir = new File(leptResourceUrl.toURI());
@@ -161,8 +162,7 @@ public class LoadLibs {
      * @param destDir
      */
     static void copyJarResourceToDirectory(JarURLConnection jarConnection, File destDir) {
-        try {
-            JarFile jarFile = jarConnection.getJarFile();
+        try (JarFile jarFile = jarConnection.getJarFile()) {
             String jarConnectionEntryName = jarConnection.getEntryName();
             if (!jarConnectionEntryName.endsWith("/")) {
                 jarConnectionEntryName += "/";
