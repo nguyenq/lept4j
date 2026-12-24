@@ -184,3 +184,6 @@ Version 1.25.0 (11 November 2026):
 - Remove Windows 32-bit support
 - Update Leptonica native library's dependencies
 - Update dependencies
+
+Version 1.25.1 (24 December 2026):
+- Fix CWE-427 (Uncontrolled Search Path Element) vulnerability

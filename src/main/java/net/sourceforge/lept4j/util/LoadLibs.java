@@ -21,6 +21,7 @@ import java.io.InputStream;
 import java.net.JarURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -57,6 +58,7 @@ import net.sourceforge.lept4j.Leptonica;
  *
  * @author O.J. Sousa Rodrigues
  * @author Quan Nguyen
+ * @author Noureddin Lutfi
  */
 public class LoadLibs {
 
@@ -150,9 +152,9 @@ public class LoadLibs {
             /**
              * Either load from resources from jar or project resource folder.
              */
-            if (urlConnection instanceof JarURLConnection) {
+            if (urlConnection instanceof JarURLConnection jarURLConnection) {
                 urlConnection.setUseCaches(false); // Do not close a JarFile shared with other code
-                copyJarResourceToDirectory((JarURLConnection) urlConnection, targetTempDir);
+                copyJarResourceToDirectory(jarURLConnection, targetTempDir);
             } else {
                 File resourceDir = new File(leptResourceUrl.toURI());
                 for (File resourceFile : FileUtils.listFiles(resourceDir, null, true)) {
@@ -161,7 +163,7 @@ public class LoadLibs {
                             targetTempDir.toPath().resolve(relativePath).toFile());
                 }
             }
-        } catch (Exception e) {
+        } catch (IOException | URISyntaxException e) {
             logger.log(Level.WARNING, e.getMessage(), e);
         }
 
@@ -173,7 +175,7 @@ public class LoadLibs {
      * to the destination directory.
      *
      * @param jarConnection
-     * @param destDir
+     * @param destDir destination directory
      */
     static void copyJarResourceToDirectory(JarURLConnection jarConnection, File destDir) {
         try (JarFile jarFile = jarConnection.getJarFile()) {

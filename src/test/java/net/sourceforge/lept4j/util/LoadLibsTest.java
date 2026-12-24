@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.JarURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -139,7 +140,8 @@ public class LoadLibsTest {
             jos.write(new byte[]{1, 2, 3});
             jos.closeEntry();
         }
-        JarURLConnection connection = (JarURLConnection) new URL("jar:" + jar.toUri() + "!/native/").openConnection();
+        URI jarUri = URI.create("jar:" + jar.toUri() + "!/native/");
+        JarURLConnection connection = (JarURLConnection) jarUri.toURL().openConnection();
         connection.setUseCaches(false);
         return connection;
     }
