@@ -21,7 +21,6 @@ import java.io.InputStream;
 import java.net.JarURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
-import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -125,7 +124,8 @@ public class LoadLibs {
      *
      * @param dirname resource location
      * @return target location, or <code>null</code> if the resource does not
-     * exist or no secure temp folder is available
+     * exist, is neither in a JAR nor in a folder, or no secure temp folder is
+     * available
      */
     public static synchronized File extractNativeResources(String dirname) {
         if (LEPT4J_TEMP_DIR == null) {
@@ -156,14 +156,18 @@ public class LoadLibs {
                 urlConnection.setUseCaches(false); // Do not close a JarFile shared with other code
                 copyJarResourceToDirectory(jarURLConnection, targetTempDir);
             } else {
-                File resourceDir = new File(leptResourceUrl.toURI());
+                File resourceDir = FileUtils.toFile(leptResourceUrl);
+                if (resourceDir == null) { // e.g. "vfs:" in WildFly, where JNA extracts the library itself
+                    logger.log(Level.INFO, "Resources are not extracted from {0}", leptResourceUrl);
+                    return null;
+                }
                 for (File resourceFile : FileUtils.listFiles(resourceDir, null, true)) {
                     Path relativePath = resourceDir.toPath().relativize(resourceFile.toPath());
                     extractFile(() -> Files.newInputStream(resourceFile.toPath()), resourceFile.length(),
                             targetTempDir.toPath().resolve(relativePath).toFile());
                 }
             }
-        } catch (IOException | URISyntaxException e) {
+        } catch (IOException e) {
             logger.log(Level.WARNING, e.getMessage(), e);
         }
 
