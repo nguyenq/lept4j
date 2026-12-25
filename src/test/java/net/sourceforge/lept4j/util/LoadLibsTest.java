@@ -5,8 +5,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.JarURLConnection;
+import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
+import java.net.URLConnection;
+import java.net.URLStreamHandler;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -99,6 +102,48 @@ public class LoadLibsTest {
     @Test
     public void missingResourceIsNotExtracted() {
         assertNull(LoadLibs.extractNativeResources("no-such-platform"));
+    }
+
+    /**
+     * Application servers and OSGi containers do not serve resources from
+     * "jar:" or "file:" URLs, e.g. "vfs:" in WildFly. JNA can still load the
+     * library from there.
+     */
+    @Test
+    public void unknownResourceUrlDoesNotBreakInitialization() {
+        ClassLoader container = new ClassLoader(LoadLibs.class.getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (!name.startsWith(LoadLibs.class.getPackageName())) {
+                    return super.loadClass(name, resolve);
+                }
+                try (InputStream is = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
+                    byte[] bytes = is.readAllBytes();
+                    return defineClass(name, bytes, 0, bytes.length);
+                } catch (IOException e) {
+                    throw new ClassNotFoundException(name, e);
+                }
+            }
+
+            @Override
+            public URL getResource(String name) {
+                try {
+                    return new URL(null, "vfs:/app.war/WEB-INF/lib/lept4j.jar/" + name, new URLStreamHandler() {
+                        @Override
+                        protected URLConnection openConnection(URL url) {
+                            return new URLConnection(url) {
+                                @Override
+                                public void connect() {
+                                }
+                            };
+                        }
+                    });
+                } catch (MalformedURLException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+        assertDoesNotThrow(() -> Class.forName(LoadLibs.class.getName(), true, container));
     }
 
     @Test
